@@ -1,0 +1,44 @@
+{
+    "name": "lazy-ants/symfony-idempotency",
+    "description": "Symfony bundle that makes POST and PATCH requests safely retryable with the Idempotency-Key header",
+    "type": "symfony-bundle",
+    "license": "MIT",
+    "keywords": ["symfony", "symfony-bundle", "idempotency", "idempotency-key", "payments", "http", "api"],
+    "authors": [{"name": "Lazy Ants"}],
+    "require": {
+        "php": ">=8.2",
+        "psr/cache": "^2.0 || ^3.0",
+        "psr/log": "^1.0 || ^2.0 || ^3.0",
+        "symfony/cache": "^7.4 || ^8.0",
+        "symfony/clock": "^7.4 || ^8.0",
+        "symfony/config": "^7.4 || ^8.0",
+        "symfony/dependency-injection": "^7.4 || ^8.0",
+        "symfony/event-dispatcher": "^7.4 || ^8.0",
+        "symfony/http-foundation": "^7.4 || ^8.0",
+        "symfony/http-kernel": "^7.4 || ^8.0",
+        "symfony/lock": "^7.4 || ^8.0"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.64",
+        "phpstan/phpstan": "^2.0",
+        "phpstan/phpstan-phpunit": "^2.0",
+        "phpstan/phpstan-symfony": "^2.0",
+        "phpunit/phpunit": "^11.5 || ^12.0",
+        "symfony/browser-kit": "^7.4 || ^8.0",
+        "symfony/framework-bundle": "^7.4 || ^8.0",
+        "symfony/security-bundle": "^7.4 || ^8.0"
+    },
+    "suggest": {
+        "symfony/security-bundle": "Scopes idempotency keys per authenticated user"
+    },
+    "autoload": {
+        "psr-4": {"LazyAnts\\IdempotencyBundle\\": "src/"}
+    },
+    "autoload-dev": {
+        "psr-4": {"LazyAnts\\IdempotencyBundle\\Tests\\": "tests/"}
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable"
+}
