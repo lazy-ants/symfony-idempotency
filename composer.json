@@ -12,11 +12,16 @@
         "http",
         "api"
     ],
+    "homepage": "https://github.com/lazy-ants/symfony-idempotency",
     "authors": [
         {
             "name": "Lazy Ants"
         }
     ],
+    "support": {
+        "issues": "https://github.com/lazy-ants/symfony-idempotency/issues",
+        "source": "https://github.com/lazy-ants/symfony-idempotency"
+    },
     "require": {
         "php": ">=8.2",
         "psr/cache": "^2.0 || ^3.0",
