@@ -78,6 +78,7 @@ final class TestKernel extends Kernel
 
         $container->services()
             ->set('logger', NullLogger::class)
+            ->set('app.tenant_scope', TenantScopeResolver::class)
             ->set(CountingController::class)->public()->autowire()->tag('controller.service_arguments');
     }
 
