@@ -91,6 +91,24 @@ lazy_ants_idempotency:
     scope_resolver: App\Idempotency\TenantScopeResolver
 ```
 
+A resolver returns one string per request. Keep it cheap and never return something the caller can choose freely when the scope is meant to keep callers apart:
+
+```php
+final class TenantScopeResolver implements ScopeResolver
+{
+    public function __construct(private readonly TenantContext $tenants)
+    {
+    }
+
+    public function resolve(Request $request): string
+    {
+        return 'tenant:'.$this->tenants->current()->id();
+    }
+}
+```
+
+Users of one tenant then share keys, and tenants never see each other's. The tests exercise this with a resolver that reads a header, which is fine for a test and not for production.
+
 ## Configuration
 
 ```yaml
