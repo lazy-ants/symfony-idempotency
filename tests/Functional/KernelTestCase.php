@@ -60,12 +60,14 @@ abstract class KernelTestCase extends TestCase
     {
         $this->kernel ??= $this->boot();
 
-        $request = Request::create($path, $method, [], [], [], ['CONTENT_TYPE' => 'application/json'], $body);
+        $server = ['CONTENT_TYPE' => 'application/json'];
+        if (null !== $user) {
+            // The basic authenticator reads these server variables, not a header added afterwards.
+            $server += ['PHP_AUTH_USER' => $user, 'PHP_AUTH_PW' => 'pw'];
+        }
+        $request = Request::create($path, $method, [], [], [], $server, $body);
         if (null !== $key) {
             $request->headers->set('Idempotency-Key', $key);
-        }
-        if (null !== $user) {
-            $request->headers->set('Authorization', 'Basic '.base64_encode($user.':pw'));
         }
         foreach ($headers as $name => $value) {
             $request->headers->set($name, $value);
