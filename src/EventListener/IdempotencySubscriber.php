@@ -8,7 +8,6 @@ use LazyAnts\IdempotencyBundle\Attribute\Idempotent;
 use LazyAnts\IdempotencyBundle\Attribute\IdempotentResolver;
 use LazyAnts\IdempotencyBundle\Exception\InvalidKeyException;
 use LazyAnts\IdempotencyBundle\Fingerprint\RequestFingerprinter;
-use LazyAnts\IdempotencyBundle\Guard\Attempt;
 use LazyAnts\IdempotencyBundle\Guard\IdempotencyGuard;
 use LazyAnts\IdempotencyBundle\Key\KeyValidator;
 use LazyAnts\IdempotencyBundle\Scope\ScopeResolver;
@@ -97,20 +96,19 @@ final class IdempotencySubscriber implements EventSubscriberInterface
             return;
         }
 
-        $request->attributes->set(self::ATTRIBUTE, [$scope, $key, $fingerprint, $attempt, $ttl]);
+        $request->attributes->set(self::ATTRIBUTE, new PendingIdempotency($scope, $key, $fingerprint, $attempt, $ttl));
     }
 
     public function onResponse(ResponseEvent $event): void
     {
-        $state = $this->state($event->getRequest());
-        if (null === $state) {
+        $pending = $this->pending($event->getRequest());
+        if (null === $pending) {
             return;
         }
 
-        [$scope, $key, $fingerprint, $attempt, $ttl] = $state;
         $event->getRequest()->attributes->remove(self::ATTRIBUTE);
 
-        $this->guard->complete($scope, $key, $fingerprint, $attempt, $event->getResponse(), $ttl);
+        $this->guard->complete($pending->scope, $pending->key, $pending->fingerprint, $pending->attempt, $event->getResponse(), $pending->ttl);
     }
 
     public function onException(ExceptionEvent $event): void
@@ -126,23 +124,20 @@ final class IdempotencySubscriber implements EventSubscriberInterface
 
     private function abandon(Request $request): void
     {
-        $state = $this->state($request);
-        if (null === $state) {
+        $pending = $this->pending($request);
+        if (null === $pending) {
             return;
         }
 
         $request->attributes->remove(self::ATTRIBUTE);
-        $this->guard->abandon($state[3]);
+        $this->guard->abandon($pending->attempt);
     }
 
-    /**
-     * @return array{string, string, string, Attempt, int}|null
-     */
-    private function state(Request $request): ?array
+    private function pending(Request $request): ?PendingIdempotency
     {
-        $state = $request->attributes->get(self::ATTRIBUTE);
+        $pending = $request->attributes->get(self::ATTRIBUTE);
 
-        return \is_array($state) ? $state : null;
+        return $pending instanceof PendingIdempotency ? $pending : null;
     }
 
     private function shortCircuit(ControllerEvent $event, Response $response): void

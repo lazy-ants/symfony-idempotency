@@ -121,6 +121,7 @@ final class EndToEndTest extends KernelTestCase
         self::assertSame(400, $response->getStatusCode());
         self::assertStringStartsWith('application/problem+json', (string) $response->headers->get('Content-Type'));
         $body = json_decode((string) $response->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($body);
         self::assertSame(400, $body['status']);
         self::assertArrayHasKey('detail', $body);
     }

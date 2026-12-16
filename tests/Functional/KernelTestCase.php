@@ -50,7 +50,10 @@ abstract class KernelTestCase extends TestCase
         $container = $this->kernel->getContainer()->get('test.service_container');
         \assert($container instanceof \Psr\Container\ContainerInterface);
 
-        return $container->get($id);
+        $service = $container->get($id);
+        \assert(\is_object($service));
+
+        return $service;
     }
 
     /**

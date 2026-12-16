@@ -69,7 +69,7 @@ final class StoredResponse
         foreach ($response->headers->all() as $name => $values) {
             $name = strtolower($name);
             if (\in_array($name, $allowed, true)) {
-                $headers[$name] = array_values(array_map('strval', $values));
+                $headers[$name] = array_map('strval', $values);
             }
         }
 

@@ -72,15 +72,17 @@ final class LazyAntsIdempotencyBundle extends AbstractBundle
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $services = $container->services();
+        $cachePool = \is_string($config['cache_pool']) ? $config['cache_pool'] : 'cache.app';
+        $lockFactory = \is_string($config['lock_factory']) ? $config['lock_factory'] : 'lock.factory';
 
         $services->set('lazy_ants_idempotency.attribute_resolver', IdempotentResolver::class);
         $services->set('lazy_ants_idempotency.key_validator', KeyValidator::class)->args([$config['max_key_length']]);
         $services->set('lazy_ants_idempotency.fingerprinter', RequestFingerprinter::class);
 
-        $services->set('lazy_ants_idempotency.store', CacheResponseStore::class)->args([service($config['cache_pool'])]);
+        $services->set('lazy_ants_idempotency.store', CacheResponseStore::class)->args([service($cachePool)]);
         $services->alias(ResponseStore::class, 'lazy_ants_idempotency.store');
 
-        $scopeId = 'custom' === $config['scope'] ? $config['scope_resolver'] : 'lazy_ants_idempotency.scope';
+        $scopeId = 'custom' === $config['scope'] && \is_string($config['scope_resolver']) ? $config['scope_resolver'] : 'lazy_ants_idempotency.scope';
         if ('global' === $config['scope']) {
             $services->set($scopeId, GlobalScopeResolver::class);
         } elseif ('security' === $config['scope']) {
@@ -90,7 +92,7 @@ final class LazyAntsIdempotencyBundle extends AbstractBundle
 
         $services->set('lazy_ants_idempotency.guard', IdempotencyGuard::class)->args([
             service('lazy_ants_idempotency.store'),
-            service($config['lock_factory']),
+            service($lockFactory),
             $config['lock_ttl'],
             $config['replayed_headers'],
             $config['max_body_bytes'],
