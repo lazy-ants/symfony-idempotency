@@ -21,11 +21,26 @@ abstract class KernelTestCase extends TestCase
 
     protected function tearDown(): void
     {
-        if (null !== $this->kernel) {
-            $this->kernel->shutdown();
-            (new Filesystem())->remove($this->kernel->workDir());
-            $this->kernel = null;
+        $this->kernel?->shutdown();
+        $this->kernel = null;
+    }
+
+    /**
+     * Kernels with the same configuration compile to the same container namespace. Before PHP 8.4 Symfony loads
+     * lazy proxies of that namespace from the cache directory of the first kernel that registered an autoloader,
+     * so the directories must outlive the test that created them and are removed once, when the process ends.
+     */
+    private static function removeWorkDirsAtExit(): void
+    {
+        static $registered = false;
+        if ($registered) {
+            return;
         }
+        $registered = true;
+
+        register_shutdown_function(static function (): void {
+            (new Filesystem())->remove(sys_get_temp_dir().'/lazy-ants-idempotency');
+        });
     }
 
     /**
@@ -35,6 +50,7 @@ abstract class KernelTestCase extends TestCase
     {
         CountingController::$runs = 0;
         $this->kernel = new TestKernel($bundleConfig, bin2hex(random_bytes(6)));
+        self::removeWorkDirsAtExit();
         $this->kernel->boot();
 
         return $this->kernel;
