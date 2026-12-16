@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace LazyAnts\IdempotencyBundle\EventListener;
+
+use LazyAnts\IdempotencyBundle\Attribute\Idempotent;
+use LazyAnts\IdempotencyBundle\Attribute\IdempotentResolver;
+use LazyAnts\IdempotencyBundle\Exception\InvalidKeyException;
+use LazyAnts\IdempotencyBundle\Fingerprint\RequestFingerprinter;
+use LazyAnts\IdempotencyBundle\Guard\Attempt;
+use LazyAnts\IdempotencyBundle\Guard\IdempotencyGuard;
+use LazyAnts\IdempotencyBundle\Key\KeyValidator;
+use LazyAnts\IdempotencyBundle\Scope\ScopeResolver;
+use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\ControllerEvent;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\Event\ResponseEvent;
+use Symfony\Component\HttpKernel\Event\TerminateEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
+
+/**
+ * Wires the guard into the request lifecycle for controllers marked with #[Idempotent].
+ */
+final class IdempotencySubscriber implements EventSubscriberInterface
+{
+    public const HEADER = 'Idempotency-Key';
+
+    private const ATTRIBUTE = '_idempotency';
+
+    /**
+     * Methods that can change state and are not idempotent by definition.
+     */
+    private const METHODS = ['POST', 'PATCH'];
+
+    public function __construct(
+        private readonly IdempotentResolver $resolver,
+        private readonly KeyValidator $validator,
+        private readonly ScopeResolver $scopes,
+        private readonly RequestFingerprinter $fingerprinter,
+        private readonly IdempotencyGuard $guard,
+        private readonly int $defaultTtl = 86400,
+    ) {
+    }
+
+    public static function getSubscribedEvents(): array
+    {
+        return [
+            // Late enough that routing has chosen the controller, early enough that a replay skips argument resolution side effects.
+            KernelEvents::CONTROLLER => ['onController', -10],
+            KernelEvents::RESPONSE => ['onResponse', 64],
+            KernelEvents::EXCEPTION => ['onException', 64],
+            KernelEvents::TERMINATE => ['onTerminate', 64],
+        ];
+    }
+
+    public function onController(ControllerEvent $event): void
+    {
+        $request = $event->getRequest();
+        if (!$event->isMainRequest() || !\in_array($request->getMethod(), self::METHODS, true)) {
+            return;
+        }
+
+        $idempotent = $this->resolver->resolve($event->getControllerReflector());
+        if (!$idempotent instanceof Idempotent) {
+            return;
+        }
+
+        $header = $request->headers->get(self::HEADER);
+        if (null === $header) {
+            if ($idempotent->required) {
+                $this->shortCircuit($event, self::problem(400, 'The Idempotency-Key header is required for this endpoint.'));
+            }
+
+            return;
+        }
+
+        try {
+            $key = $this->validator->validate($header);
+        } catch (InvalidKeyException $e) {
+            $this->shortCircuit($event, self::problem(400, $e->getMessage()));
+
+            return;
+        }
+
+        $scope = $this->scopes->resolve($request);
+        $fingerprint = $this->fingerprinter->fingerprint($request);
+        $ttl = $idempotent->ttl ?? $this->defaultTtl;
+
+        $attempt = $this->guard->begin($scope, $key, $fingerprint);
+        if (!$attempt->shouldRun()) {
+            $this->shortCircuit($event, $attempt->response ?? self::problem(500, 'Idempotency guard returned no decision.'));
+
+            return;
+        }
+
+        $request->attributes->set(self::ATTRIBUTE, [$scope, $key, $fingerprint, $attempt, $ttl]);
+    }
+
+    public function onResponse(ResponseEvent $event): void
+    {
+        $state = $this->state($event->getRequest());
+        if (null === $state) {
+            return;
+        }
+
+        [$scope, $key, $fingerprint, $attempt, $ttl] = $state;
+        $event->getRequest()->attributes->remove(self::ATTRIBUTE);
+
+        $this->guard->complete($scope, $key, $fingerprint, $attempt, $event->getResponse(), $ttl);
+    }
+
+    public function onException(ExceptionEvent $event): void
+    {
+        $this->abandon($event->getRequest());
+    }
+
+    public function onTerminate(TerminateEvent $event): void
+    {
+        // Reached only when no response event completed the attempt, so the lock must not outlive the request.
+        $this->abandon($event->getRequest());
+    }
+
+    private function abandon(Request $request): void
+    {
+        $state = $this->state($request);
+        if (null === $state) {
+            return;
+        }
+
+        $request->attributes->remove(self::ATTRIBUTE);
+        $this->guard->abandon($state[3]);
+    }
+
+    /**
+     * @return array{string, string, string, Attempt, int}|null
+     */
+    private function state(Request $request): ?array
+    {
+        $state = $request->attributes->get(self::ATTRIBUTE);
+
+        return \is_array($state) ? $state : null;
+    }
+
+    private function shortCircuit(ControllerEvent $event, Response $response): void
+    {
+        $event->setController(static fn (): Response => $response);
+    }
+
+    private static function problem(int $status, string $detail): JsonResponse
+    {
+        $response = new JsonResponse(['status' => $status, 'title' => Response::$statusTexts[$status] ?? 'Error', 'detail' => $detail], $status);
+        $response->headers->set('Content-Type', 'application/problem+json');
+
+        return $response;
+    }
+}

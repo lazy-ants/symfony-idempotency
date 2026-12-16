@@ -42,7 +42,7 @@ final class IdempotencyGuard
             return $early;
         }
 
-        $lock = $this->locks->createLock('idempotency.'.hash('sha256', $scope."\0".$key), (float) $this->lockTtl, false);
+        $lock = $this->locks->createLock('idempotency.'.hash('sha256', $scope."\0".$key), (float) $this->lockTtl, true);
         if (!$lock->acquire(false)) {
             $this->logger->info('Idempotency key is in use by a request that has not finished.', ['scope_hash' => hash('sha256', $scope)]);
 
