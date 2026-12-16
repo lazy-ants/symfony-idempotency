@@ -3,8 +3,20 @@
     "description": "Symfony bundle that makes POST and PATCH requests safely retryable with the Idempotency-Key header",
     "type": "symfony-bundle",
     "license": "MIT",
-    "keywords": ["symfony", "symfony-bundle", "idempotency", "idempotency-key", "payments", "http", "api"],
-    "authors": [{"name": "Lazy Ants"}],
+    "keywords": [
+        "symfony",
+        "symfony-bundle",
+        "idempotency",
+        "idempotency-key",
+        "payments",
+        "http",
+        "api"
+    ],
+    "authors": [
+        {
+            "name": "Lazy Ants"
+        }
+    ],
     "require": {
         "php": ">=8.2",
         "psr/cache": "^2.0 || ^3.0",
@@ -32,13 +44,28 @@
         "symfony/security-bundle": "Scopes idempotency keys per authenticated user"
     },
     "autoload": {
-        "psr-4": {"LazyAnts\\IdempotencyBundle\\": "src/"}
+        "psr-4": {
+            "LazyAnts\\IdempotencyBundle\\": "src/"
+        }
     },
     "autoload-dev": {
-        "psr-4": {"LazyAnts\\IdempotencyBundle\\Tests\\": "tests/"}
+        "psr-4": {
+            "LazyAnts\\IdempotencyBundle\\Tests\\": "tests/"
+        }
     },
     "config": {
         "sort-packages": true
+    },
+    "scripts": {
+        "test": "phpunit",
+        "phpstan": "phpstan analyse --no-progress --memory-limit=512M",
+        "cs": "PHP_CS_FIXER_IGNORE_ENV=1 php-cs-fixer fix --dry-run --diff",
+        "cs:fix": "PHP_CS_FIXER_IGNORE_ENV=1 php-cs-fixer fix",
+        "check": [
+            "@cs",
+            "@phpstan",
+            "@test"
+        ]
     },
     "minimum-stability": "stable"
 }
