@@ -123,7 +123,7 @@ lazy_ants_idempotency:
     scope: security
 ```
 
-`#[Idempotent]` takes `ttl` (overrides the default for one action) and `required`. Put it on a method, or on the class to cover every action in it; a method's attribute wins. Only `POST` and `PATCH` are intercepted. Other methods are idempotent by definition.
+`#[Idempotent]` takes `ttl` (overrides the default for one action) and `required`. Put it on a method, or on the class to cover every action in it, inherited ones included; a method's attribute wins. Only `POST` and `PATCH` are intercepted. Other methods are idempotent by definition.
 
 ## Keys
 

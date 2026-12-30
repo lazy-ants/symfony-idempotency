@@ -11,7 +11,9 @@ use LazyAnts\IdempotencyBundle\Guard\IdempotencyGuard;
 use LazyAnts\IdempotencyBundle\Key\KeyValidator;
 use LazyAnts\IdempotencyBundle\Scope\GlobalScopeResolver;
 use LazyAnts\IdempotencyBundle\Storage\CacheResponseStore;
+use LazyAnts\IdempotencyBundle\Tests\Fixtures\AbstractCreateController;
 use LazyAnts\IdempotencyBundle\Tests\Fixtures\CountingController;
+use LazyAnts\IdempotencyBundle\Tests\Fixtures\InheritingController;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -35,6 +37,7 @@ final class IdempotencySubscriberTest extends TestCase
     protected function setUp(): void
     {
         CountingController::$runs = 0;
+        AbstractCreateController::$runs = 0;
 
         $guard = new IdempotencyGuard(new CacheResponseStore(new ArrayAdapter()), new LockFactory(new InMemoryStore()));
         $this->dispatcher = new EventDispatcher();
@@ -230,5 +233,34 @@ final class IdempotencySubscriberTest extends TestCase
         $this->kernel->handle(clone $request, HttpKernelInterface::SUB_REQUEST);
 
         self::assertSame(2, CountingController::$runs);
+    }
+
+    public function testAnActionInheritedFromABaseClassRunsOnce(): void
+    {
+        $this->sendTo([new InheritingController(), 'create']);
+        $replay = $this->sendTo([new InheritingController(), 'create']);
+
+        self::assertSame(1, AbstractCreateController::$runs);
+        self::assertSame('true', $replay->headers->get('Idempotency-Replayed'));
+    }
+
+    public function testAnInheritedActionRequiresTheKeyWhenItsClassSaysSo(): void
+    {
+        self::assertSame(400, $this->sendTo([new InheritingController(), 'create'], key: null)->getStatusCode());
+        self::assertSame(0, AbstractCreateController::$runs);
+    }
+
+    /**
+     * @param array{object, string} $controller
+     */
+    private function sendTo(array $controller, ?string $key = 'key-1'): Response
+    {
+        $request = Request::create('/payments', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], '{"amount":100}');
+        $request->attributes->set('_controller', $controller);
+        if (null !== $key) {
+            $request->headers->set('Idempotency-Key', $key);
+        }
+
+        return $this->kernel->handle($request);
     }
 }

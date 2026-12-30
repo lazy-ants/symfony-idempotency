@@ -63,7 +63,7 @@ final class IdempotencySubscriber implements EventSubscriberInterface
             return;
         }
 
-        $idempotent = $this->resolver->resolve($event->getControllerReflector());
+        $idempotent = $this->resolver->resolve($event->getControllerReflector(), self::controllerClass($event->getController()));
         if (!$idempotent instanceof Idempotent) {
             return;
         }
@@ -120,6 +120,18 @@ final class IdempotencySubscriber implements EventSubscriberInterface
     {
         // Reached only when no response event completed the attempt, so the lock must not outlive the request.
         $this->abandon($event->getRequest());
+    }
+
+    /**
+     * @return class-string|null
+     */
+    private static function controllerClass(callable $controller): ?string
+    {
+        if (\is_array($controller)) {
+            return \is_object($controller[0]) ? $controller[0]::class : $controller[0];
+        }
+
+        return \is_object($controller) && !$controller instanceof \Closure ? $controller::class : null;
     }
 
     private function abandon(Request $request): void

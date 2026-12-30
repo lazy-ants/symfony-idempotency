@@ -10,16 +10,25 @@ namespace LazyAnts\IdempotencyBundle\Attribute;
  */
 final class IdempotentResolver
 {
-    public function resolve(\ReflectionFunctionAbstract $controller): ?Idempotent
+    /**
+     * @param class-string|null $class the class of the controller object, which is not the class that declares
+     *                                 the action when the action is inherited
+     */
+    public function resolve(\ReflectionFunctionAbstract $controller, ?string $class = null): ?Idempotent
     {
         $onMethod = $controller->getAttributes(Idempotent::class);
         if ([] !== $onMethod) {
             return $onMethod[0]->newInstance();
         }
 
-        $class = $controller instanceof \ReflectionMethod ? $controller->getDeclaringClass() : $controller->getClosureScopeClass();
-        $onClass = $class?->getAttributes(Idempotent::class) ?? [];
+        $declaring = $controller instanceof \ReflectionMethod ? $controller->getDeclaringClass() : $controller->getClosureScopeClass();
+        foreach ([null !== $class ? new \ReflectionClass($class) : null, $declaring] as $candidate) {
+            $onClass = $candidate?->getAttributes(Idempotent::class) ?? [];
+            if ([] !== $onClass) {
+                return $onClass[0]->newInstance();
+            }
+        }
 
-        return [] !== $onClass ? $onClass[0]->newInstance() : null;
+        return null;
     }
 }
