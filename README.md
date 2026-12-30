@@ -129,7 +129,7 @@ lazy_ants_idempotency:
 
 A key is 1 to `max_key_length` characters from `A-Z a-z 0-9 . _ : ~ -`. UUIDs, ULIDs and order numbers fit. Anything that could be abused in a cache key or a log line is rejected before it gets near either.
 
-The request is fingerprinted from its method, path, sorted query string, media type and the exact bytes of its body. Two JSON documents that mean the same thing but are formatted differently are different requests.
+The request is fingerprinted from its method, path, sorted query string, media type and the exact bytes of its body. For `multipart/form-data`, which PHP parses before anyone can read the bytes, the form fields and the name, type and content of every uploaded file are compared instead. Two JSON documents that mean the same thing but are formatted differently are different requests.
 
 ## Limits worth knowing
 

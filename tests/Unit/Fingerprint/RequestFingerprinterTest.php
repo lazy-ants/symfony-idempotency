@@ -6,15 +6,26 @@ namespace LazyAnts\IdempotencyBundle\Tests\Unit\Fingerprint;
 
 use LazyAnts\IdempotencyBundle\Fingerprint\RequestFingerprinter;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 
 final class RequestFingerprinterTest extends TestCase
 {
     private RequestFingerprinter $fingerprinter;
 
+    /** @var list<string> */
+    private array $temporaryFiles = [];
+
     protected function setUp(): void
     {
         $this->fingerprinter = new RequestFingerprinter();
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->temporaryFiles as $path) {
+            unlink($path);
+        }
     }
 
     /**
@@ -179,5 +190,77 @@ final class RequestFingerprinterTest extends TestCase
             $this->fingerprinter->fingerprint($this->request(uri: '/a', body: 'b')),
             $this->fingerprinter->fingerprint($this->request(uri: '/', body: 'ab')),
         );
+    }
+
+    public function testADifferentFormFieldChangesTheFingerprintOfAMultipartRequest(): void
+    {
+        self::assertNotSame(
+            $this->fingerprinter->fingerprint($this->multipart(['amount' => '100'])),
+            $this->fingerprinter->fingerprint($this->multipart(['amount' => '999'])),
+        );
+    }
+
+    public function testAnotherFileContentChangesTheFingerprint(): void
+    {
+        self::assertNotSame(
+            $this->fingerprinter->fingerprint($this->multipart(files: ['invoice' => $this->upload('one')])),
+            $this->fingerprinter->fingerprint($this->multipart(files: ['invoice' => $this->upload('two')])),
+        );
+    }
+
+    public function testAnotherFileNameChangesTheFingerprint(): void
+    {
+        self::assertNotSame(
+            $this->fingerprinter->fingerprint($this->multipart(files: ['invoice' => $this->upload('one', 'a.pdf')])),
+            $this->fingerprinter->fingerprint($this->multipart(files: ['invoice' => $this->upload('one', 'b.pdf')])),
+        );
+    }
+
+    public function testNestedFilesAreCompared(): void
+    {
+        self::assertNotSame(
+            $this->fingerprinter->fingerprint($this->multipart(files: ['pages' => [$this->upload('1'), $this->upload('2')]])),
+            $this->fingerprinter->fingerprint($this->multipart(files: ['pages' => [$this->upload('1'), $this->upload('3')]])),
+        );
+    }
+
+    public function testARetriedUploadHasTheSameFingerprint(): void
+    {
+        // A client that sends the form again picks a new boundary, and PHP stores the file under a new temporary name.
+        self::assertSame(
+            $this->fingerprinter->fingerprint($this->multipart(['a' => '1', 'b' => ['x' => '2']], ['invoice' => $this->upload('one')], 'first')),
+            $this->fingerprinter->fingerprint($this->multipart(['b' => ['x' => '2'], 'a' => '1'], ['invoice' => $this->upload('one')], 'second')),
+        );
+    }
+
+    public function testAFailedUploadCanBeFingerprinted(): void
+    {
+        $failed = new UploadedFile('', 'big.pdf', 'application/pdf', \UPLOAD_ERR_INI_SIZE, true);
+
+        self::assertNotSame(
+            $this->fingerprinter->fingerprint($this->multipart(files: ['invoice' => $failed])),
+            $this->fingerprinter->fingerprint($this->multipart(files: ['invoice' => $this->upload('one', 'big.pdf')])),
+        );
+    }
+
+    /**
+     * PHP parses a multipart body itself and leaves php://input empty, so these requests have no content.
+     *
+     * @param array<string, mixed> $fields
+     * @param array<string, mixed> $files
+     */
+    private function multipart(array $fields = [], array $files = [], string $boundary = 'b'): Request
+    {
+        return Request::create('/payments', 'POST', $fields, [], $files, ['CONTENT_TYPE' => 'multipart/form-data; boundary='.$boundary], '');
+    }
+
+    private function upload(string $content, string $name = 'invoice.pdf'): UploadedFile
+    {
+        $path = tempnam(sys_get_temp_dir(), 'fingerprint');
+        self::assertIsString($path);
+        $this->temporaryFiles[] = $path;
+        file_put_contents($path, $content);
+
+        return new UploadedFile($path, $name, 'application/pdf', null, true);
     }
 }
