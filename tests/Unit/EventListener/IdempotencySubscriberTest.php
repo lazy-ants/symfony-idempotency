@@ -13,6 +13,7 @@ use LazyAnts\IdempotencyBundle\Scope\GlobalScopeResolver;
 use LazyAnts\IdempotencyBundle\Storage\CacheResponseStore;
 use LazyAnts\IdempotencyBundle\Tests\Fixtures\AbstractCreateController;
 use LazyAnts\IdempotencyBundle\Tests\Fixtures\CountingController;
+use LazyAnts\IdempotencyBundle\Tests\Fixtures\ForwardingController;
 use LazyAnts\IdempotencyBundle\Tests\Fixtures\InheritingController;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -248,6 +249,43 @@ final class IdempotencySubscriberTest extends TestCase
     {
         self::assertSame(400, $this->sendTo([new InheritingController(), 'create'], key: null)->getStatusCode());
         self::assertSame(0, AbstractCreateController::$runs);
+    }
+
+    public function testASubRequestDoesNotFinishTheRequestItWasCopiedFrom(): void
+    {
+        $controller = $this->forwardTo(static fn (): Response => new Response('inner'));
+
+        $response = $this->sendTo([$controller, 'forward']);
+
+        self::assertSame('outer', $response->getContent());
+        self::assertSame(409, $controller->retry?->getStatusCode(), 'The first request was still running.');
+        self::assertSame('outer', $this->sendTo([$controller, 'forward'])->getContent());
+        self::assertSame(1, $controller->runs);
+    }
+
+    public function testAFailedSubRequestDoesNotReleaseTheKeyOfTheRequestItWasCopiedFrom(): void
+    {
+        $controller = $this->forwardTo(static fn (): Response => throw new \RuntimeException('inner failed'));
+
+        $this->sendTo([$controller, 'forward']);
+
+        self::assertSame(409, $controller->retry?->getStatusCode(), 'The first request was still running.');
+        self::assertSame(1, $controller->runs);
+    }
+
+    /**
+     * @param \Closure(): Response $inner
+     */
+    private function forwardTo(\Closure $inner): ForwardingController
+    {
+        $controller = null;
+        $controller = new ForwardingController($this->kernel, $inner, function () use (&$controller): Response {
+            \assert($controller instanceof ForwardingController);
+
+            return $this->sendTo([$controller, 'forward']);
+        });
+
+        return $controller;
     }
 
     /**

@@ -101,7 +101,8 @@ final class IdempotencySubscriber implements EventSubscriberInterface
 
     public function onResponse(ResponseEvent $event): void
     {
-        $pending = $this->pending($event->getRequest());
+        // A sub-request made from a copy of the main request carries its attributes, but it does not finish it.
+        $pending = $event->isMainRequest() ? $this->pending($event->getRequest()) : null;
         if (null === $pending) {
             return;
         }
@@ -113,7 +114,9 @@ final class IdempotencySubscriber implements EventSubscriberInterface
 
     public function onException(ExceptionEvent $event): void
     {
-        $this->abandon($event->getRequest());
+        if ($event->isMainRequest()) {
+            $this->abandon($event->getRequest());
+        }
     }
 
     public function onTerminate(TerminateEvent $event): void

@@ -4,6 +4,7 @@
 
 - Fixed: a `multipart/form-data` request with other fields or other files got the stored response of the first one instead of `422`. PHP leaves the body of such a request empty, so all of them had the same fingerprint. Upload requests stored by 0.1.0 are answered with `422` when they are retried after the update.
 - Fixed: `#[Idempotent]` on a class did nothing for actions the class inherits, so they ran on every retry, and `required: true` was not enforced.
+- Fixed: when an action forwarded a copy of its request to another controller, the end of that sub-request released the key and stored the inner response, so a retry could run the action again or get the wrong answer.
 
 ## 0.1.0
 
